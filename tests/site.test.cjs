@@ -198,5 +198,8 @@ test('CDR Market Watch and its assets require the existing INXS login',async()=>
  const html=await page.text();assert.match(html,/CDR Market Watch/);assert.match(html,/15 min delayed/);assert.match(html,/NEO:ANTR/);assert.match(html,/embed-widget-market-quotes/);
  for(const route of paths.slice(1))assert.equal((await request(route,{headers})).status,200,route);
  const catalog=await(await request(paths[3],{headers})).json();assert.equal(catalog.length,41);assert.equal(new Set(catalog.map(x=>x.symbol)).size,41);
+ const names=catalog.map(x=>x.name);assert.deepEqual(names,[...names].sort((a,b)=>a.localeCompare(b,'en',{sensitivity:'base'})));
+ const config=JSON.parse(html.match(/embed-widget-market-quotes\.js" async>(\{[^]*?\})<\/script>/)[1]);
+ assert.equal(config.symbolsGroups.length,1);assert.deepEqual(config.symbolsGroups[0].symbols.map(x=>x.name),catalog.map(x=>'NEO:'+x.symbol));
  const nav=await(await request('/navigation.js',{headers})).text();assert.match(nav,/stocks-submenu/);assert.match(nav,/cdr-market-watch/);
 });
