@@ -23,7 +23,7 @@ const DATA_PATHS = new Set([
   '/stats-document', '/stock-document',
 ]);
 const PAGES = { '/email': 'email.html', '/email/oauth/callback': 'email.html', '/': 'index.html', '/briefing': 'index.html', '/dashboard': 'dashboard.html', '/stocks': 'stocks.html',
-  '/woodbine': 'woodbine.html', '/woodbine-claims': 'woodbine-claims.html', '/woodbine-stats': 'woodbine-stats.html', '/cameras': 'cameras.html', '/sports': 'sports.html', '/sports/nhl': 'sports.html', '/sports/mlb': 'sports.html', '/sports/nfl': 'sports.html' };
+  '/cdr-market-watch': 'cdr-market-watch.html', '/woodbine': 'woodbine.html', '/woodbine-claims': 'woodbine-claims.html', '/woodbine-stats': 'woodbine-stats.html', '/cameras': 'cameras.html', '/sports': 'sports.html', '/sports/nhl': 'sports.html', '/sports/mlb': 'sports.html', '/sports/nfl': 'sports.html' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2' };

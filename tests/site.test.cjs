@@ -188,3 +188,15 @@ test('Woodbine Claims page and its snapshot use the existing authenticated works
  assert.equal((await api.json()).path,'/api/woodbine-claims');assert.match(api.headers.get('cache-control'),/no-store/);
  assert.equal((await request('/api/woodbine-claims',{method:'POST',headers:{Cookie:auth}})).status,405);
 });
+
+test('CDR Market Watch and its assets require the existing INXS login',async()=>{
+ const paths=['/cdr-market-watch','/cdr-market-watch.js','/cdr-market-watch.css','/cdr-catalog.json'];
+ for(const route of paths)assert.equal((await request(route)).status,303,route);
+ const fresh=await login(password),auth=fresh.headers.get('set-cookie').split(';')[0];
+ const headers={Cookie:auth};
+ const page=await request(paths[0],{headers});assert.equal(page.status,200);
+ const html=await page.text();assert.match(html,/CDR Market Watch/);assert.match(html,/15 min delayed/);assert.match(html,/NEO:ANTR/);assert.match(html,/embed-widget-market-quotes/);
+ for(const route of paths.slice(1))assert.equal((await request(route,{headers})).status,200,route);
+ const catalog=await(await request(paths[3],{headers})).json();assert.equal(catalog.length,41);assert.equal(new Set(catalog.map(x=>x.symbol)).size,41);
+ const nav=await(await request('/navigation.js',{headers})).text();assert.match(nav,/stocks-submenu/);assert.match(nav,/cdr-market-watch/);
+});
