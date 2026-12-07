@@ -67,3 +67,42 @@
 
 .codex-banked{grid-column:1/-1;min-width:0}.codex-reset-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.codex-reset-heading h3{margin:0}.codex-reset-heading>strong{font-size:14px;color:var(--text);white-space:nowrap}.codex-reset-list{list-style:none;margin:16px 0 0;padding:0}.codex-reset-list li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}.codex-reset-list li>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.codex-reset-list strong{font-size:13px;color:var(--text)}.codex-reset-list span{font-size:12px;color:var(--muted)}.codex-reset-list time{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.6}.codex-banked .backup-note{margin-bottom:0}
 @media(max-width:720px){.codex-reset-list li{align-items:flex-start;flex-direction:column;gap:5px}.codex-reset-list li>div{gap:8px}.codex-reset-list time{font-size:12px}}
+
+.minimax-usage {
+  margin-top: 14px;
+}
+.minimax-usage > header {
+  margin-bottom: 6px;
+}
+.minimax-usage .health-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.briefing-usage .minimax-usage > header h2 {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.briefing-usage .minimax-usage .health-card {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.briefing-usage .minimax-usage .health-card h3,
+.briefing-usage .minimax-usage .backup-note {
+  font-size: 10px;
+}
+.briefing-usage .minimax-usage .disk-value {
+  font-size: 15px;
+}
+.briefing-usage .minimax-usage .codex-meter {
+  height: 4px;
+  margin: 4px 0;
+}
+@media (max-width: 720px) {
+  .briefing-usage {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+}

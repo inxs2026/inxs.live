@@ -17,7 +17,7 @@ async function webAssets() {
 const COOKIE = '__Host-inxs_session';
 const HOURS = 12 * 60 * 60;
 const DATA_PATHS = new Set([
-  '/api/cameras', '/api/acknowledgements', '/api/jobs', '/api/codex-usage', '/api/sports-scores', '/api/sports-standings', '/api/system-health', '/api/timeline', '/api/racing-performance',
+  '/api/cameras', '/api/acknowledgements', '/api/jobs', '/api/codex-usage', '/api/minimax-usage', '/api/sports-scores', '/api/sports-standings', '/api/system-health', '/api/timeline', '/api/racing-performance',
   '/api/racing', '/api/woodbine-claims', '/api/woodbine-stats', '/api/stocks', '/api/stock-quotes',
   '/api/briefing', '/api/health', '/agco-document', '/racing-document',
   '/stats-document', '/stock-document',

@@ -6,6 +6,7 @@ import acknowledgements
 import cameras
 import claims_api
 import inxs_mail
+import minimax_usage
 import os
 import threading
 import urllib.error
@@ -49,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         if url.path.startswith('/api/mail/'):
             return self.mail_request('GET')
+        if url.path == '/api/minimax-usage':
+            return self.respond(200, json.dumps(minimax_usage.usage()).encode(), 'application/json')
         if url.path == '/api/woodbine-claims':
             try:
                 return self.respond(200, json.dumps(claims_api.read_report()).encode(), 'application/json')
