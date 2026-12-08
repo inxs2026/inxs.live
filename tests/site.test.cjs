@@ -203,3 +203,18 @@ test('CDR Market Watch and its assets require the existing INXS login',async()=>
  assert.equal(config.symbolsGroups.length,1);assert.deepEqual(config.symbolsGroups[0].symbols.map(x=>x.name),catalog.map(x=>'NEO:'+x.symbol));
  const nav=await(await request('/navigation.js',{headers})).text();assert.match(nav,/stocks-submenu/);assert.match(nav,/cdr-market-watch/);
 });
+const scannerRoute = '/tools/video-scanner.html';
+test('Video Scanner requires sign-in and exposes the fixed Windows launcher', async () => {
+  const unauthenticated = await request(scannerRoute);
+  assert.equal(unauthenticated.status, 303);
+  assert.equal(unauthenticated.headers.get('location'), '/login?next=' + encodeURIComponent(scannerRoute));
+
+  const signIn = await login(password);
+  const headers = { Cookie: signIn.headers.get('set-cookie').split(';')[0] };
+  const toolsPage = await (await request('/tools', { headers })).text();
+  assert.ok(toolsPage.includes('href="' + scannerRoute + '"'));
+
+  const scannerPage = await request(scannerRoute, { headers });
+  assert.equal(scannerPage.status, 200);
+  assert.ok((await scannerPage.text()).includes('href="inxs-video-scanner:open"'));
+});
