@@ -88,3 +88,7 @@
 .season-banner h3 { margin:0; }
 .preview-fields { display:flex; flex-wrap:wrap; gap:8px 28px; color:#ccbcdf; font-size:12px; }
 .preview-fields b { margin-left:6px; }
+
+.handle-legend { flex-wrap:wrap; row-gap:8px; }
+.handle-legend .upcoming,.handle-bar.upcoming,.handle-bar.upcoming small { color:#dec28e; }
+.handle-bar .pending-track { height:12px; border:1px dashed #967d55; border-radius:4px; background:#cfac7508; }
