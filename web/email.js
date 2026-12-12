@@ -38,6 +38,7 @@
  }
  function updateGmailLink(){ $('email-gmail').href='https://mail.google.com/mail/u/?authuser='+encodeURIComponent(account); }
  const marked=new Set();
+ let across=false, stop=false;
  let processing=false, labelAccount='', labels=[], labelsFailed=false;
  function feedback(text){
   $('bulk-feedback').textContent=text;
@@ -46,9 +47,13 @@
  function syncSelection(){
   const count=marked.size;
   $('bulk-tools').hidden=folder==='DRAFT'||!items.length;
-  $('bulk-count').textContent=count+' selected';
-  $('bulk-all').checked=count>0&&count===items.length;
-  $('bulk-all').indeterminate=count>0&&count<items.length;
+  $('bulk-count').textContent=count+' selected'+(across?' across Sent':'');
+  $('bulk-entire').hidden=processing||across||folder!=='SENT'||!items.length||count!==items.length||(!next&&!pages.length);
+  $('bulk-entire').textContent=search?'Select all matching Sent messages':'Select all Sent messages';
+  $('bulk-stop').hidden=!processing;
+  $('bulk-stop').disabled=false;
+  $('bulk-all').checked=count>0&&items.every(m=>marked.has(m.id));
+  $('bulk-all').indeterminate=count>0&&!$('bulk-all').checked;
   $('bulk-clear').hidden=!count;
   $('bulk-actions').hidden=!count;
   $('bulk-trash').hidden=folder==='TRASH';
@@ -89,7 +94,7 @@
   return '<div class="bulk-row"><label class="bulk-check"><input type="checkbox" data-check-id="'+esc(m.id)+'" aria-label="Select '+esc(m.subject||'message')+'"'+(marked.has(m.id)?' checked':'')+'></label>'+button+'</div>';
  }
  function resetSelection(){
-  items=[];marked.clear();feedback('');$('bulk-choice').innerHTML='';
+  items=[];across=false;marked.clear();feedback('');$('bulk-choice').innerHTML='';
   if(labelAccount!==account){labels=[];labelsFailed=false;labelAccount='';}
   syncSelection();
  }
@@ -99,11 +104,53 @@
  $('email-messages').onchange=e=>{
   const id=e.target.dataset.checkId;
   if(!id||processing||!items.some(m=>m.id===id))return;
+  if(across){
+   across=false;
+   marked.clear();
+   items.forEach(m=>marked.add(m.id));
+  }
   if(e.target.checked)marked.add(id);else marked.delete(id);
   changed();
  };
- $('bulk-all').onchange=e=>{marked.clear();if(e.target.checked)items.forEach(m=>marked.add(m.id));changed();};
- $('bulk-clear').onclick=()=>{marked.clear();changed();};
+ $('bulk-all').onchange=e=>{across=false;marked.clear();if(e.target.checked)items.forEach(m=>marked.add(m.id));changed();};
+ $('bulk-clear').onclick=()=>{across=false;marked.clear();$('bulk-choice').selectedIndex=folder==='TRASH'?1:0;syncSelection();feedback('Selection cleared. No messages were moved.');};
+ $('bulk-stop').onclick=()=>{stop=true;feedback('Stopping after the current request…');};
+ $('bulk-entire').onclick=async()=>{
+  if(processing||folder!=='SENT'||!items.length||marked.size!==items.length)return;
+  const seq=generation,current=account,ids=new Set(),seen=new Set();
+  let cursor='';
+  stop=false;lockSelection(true);
+  try{
+   do{
+    if(seen.has(cursor))throw new Error('Repeated page. Refresh and try again.');
+    seen.add(cursor);
+    feedback('Counting messages in Sent… '+ids.size);
+    const result=await api('messages',undefined,{account:current,folder:'SENT',selection:'ids',q:search,page:cursor});
+    if(seq!==generation||current!==account)return;
+    if(stop){feedback('Stopped. Only the visible page is selected.');return;}
+    if(!Array.isArray(result.ids)||result.account!==current)throw new Error('Could not verify the selection.');
+    result.ids.forEach(id=>ids.add(id));cursor=result.nextPage||'';
+   }while(cursor);
+   if(!items.every(m=>ids.has(m.id)))throw new Error('Sent changed. Refresh and try again.');
+   marked.clear();ids.forEach(id=>marked.add(id));across=true;
+   feedback(ids.size+(search?' matching':'')+' Sent messages selected across all pages.');
+  }catch(e){feedback(e.message+' Only this page is selected.');}
+  finally{lockSelection(false);}
+ };
+ function confirmSelection(action,quantity,source,current){
+  const dialog=$('bulk-confirm'),trash=action==='trash';
+  $('bulk-question').textContent=trash?'Move selected messages to Trash?':'Apply to all selected messages?';
+  $('bulk-summary').textContent=quantity+' from '+names[source]+(across?' across all pages':' on this page')+' · '+current+(search?' · Search: '+search:'');
+  $('bulk-notice').textContent=trash?'You can restore messages from Gmail Trash. This does not recall sent mail.':$('bulk-choice').selectedOptions[0].textContent;
+  $('bulk-accept').textContent=trash?'Move to Trash':'Apply';
+  return new Promise(resolve=>{
+   dialog.returnValue='';
+   dialog.onclose=()=>resolve(dialog.returnValue==='yes');
+   $('bulk-accept').onclick=()=>dialog.close('yes');
+   $('bulk-cancel').onclick=()=>dialog.close('no');
+   dialog.showModal();
+  });
+ }
  $('bulk-choice').onchange=syncSelection;
  function lockSelection(lock){
   processing=lock;
@@ -114,13 +161,14 @@
   syncSelection();
  }
  async function applySelection(choice){
-  const ids=items.filter(m=>marked.has(m.id)).map(m=>m.id);
+  const ids=across?[...marked]:items.filter(m=>marked.has(m.id)).map(m=>m.id);
   if(processing||!ids.length||!choice||folder==='DRAFT'||emptyingTrash)return;
   if((folder==='TRASH')!==(choice==='restore'))return;
   const current=account,source=folder,seq=generation;
   const [action,label]=choice.split(':');
   const quantity=ids.length+' message'+(ids.length===1?'':'s');
-  if(action==='trash'&&!window.confirm('Move '+quantity+' from '+names[source]+' to Trash in '+current+'?'))return;
+  if((action==='trash'||across)&&!await confirmSelection(action,quantity,source,current)){feedback('Cancelled. No changes made.');return;}
+  stop=false;
   if(seq!==generation||current!==account)return;
   const failed=[];let done=0;
   const payload={account:current,action};
@@ -128,21 +176,32 @@
   ++reading;
   lockSelection(true);
   try{
-   for(const id of ids){
-    feedback('Processing '+(++done)+' of '+ids.length+'…');
-    try{await api('modify',{...payload,id});}catch{failed.push(id);}
-   }
+   let firstError='',started=0;
+   const worker=async()=>{
+    while(!stop&&started<ids.length&&seq===generation&&current===account){
+     const id=ids[started++];
+     try{
+      const result=await api('modify',{...payload,id});
+      if(!result.ok)throw new Error('Update not confirmed.');
+     }catch(e){failed.push(id);if(!firstError)firstError=e.message;}
+     done++;
+     feedback('Processed '+done+' of '+ids.length+' · '+(done-failed.length)+' confirmed');
+    }
+   };
+   feedback('Processing '+quantity+'…');
+   await Promise.all([worker(),worker()]);
    if(current!==account||source!==folder||seq!==generation)return;
    const phrases={trash:'Moved to Trash',restore:'Restored to Inbox',archive:'Archived',read:'Marked as read',unread:'Marked as unread',star:'Starred',unstar:'Star removed',file:label==='INBOX'?'Added to Inbox':source==='INBOX'?'Moved to label':'Label applied'};
-   const msg=phrases[action]+' · '+(ids.length-failed.length)+' of '+ids.length+
-    (failed.length?' · '+failed.length+' unconfirmed. Check before retrying.':action==='file'&&source==='SENT'?' · Still listed in Sent.':'');
+   const msg=phrases[action]+' · '+(done-failed.length)+' of '+ids.length+(done<ids.length?' · Stopped with '+(ids.length-done)+' untouched.':'')+
+    (failed.length?' · '+failed.length+' unconfirmed. '+firstError:action==='file'&&source==='SENT'?' · Still listed in Sent.':'');
    if(action==='trash'||action==='archive'||action==='restore'||(action==='file'&&source==='INBOX')||(action==='unstar'&&source==='STARRED')){
-    if(!failed.length&&ids.length===items.length&&pages.length)page=pages.pop()||'';
+    if(across){page='';pages=[];}
+    else if(done===ids.length&&!failed.length&&ids.length===items.length&&pages.length)page=pages.pop()||'';
    }
    await load(msg);
    if(current!==account||seq+1!==generation)return;
    for(const id of failed)if(items.some(m=>m.id===id))marked.add(id);
-   if(items.length)feedback(msg);
+   if(items.length)feedback(msg+(action==='trash'&&done>failed.length?' Showing remaining messages.':''));
    if(failed.length)status(msg,true);
   }finally{lockSelection(false);}
  }

@@ -31,3 +31,12 @@
  .email-workspace{overflow:clip}
  #bulk-tools:has(#bulk-actions:not([hidden])){position:sticky;top:0;z-index:2;box-shadow:0 5px 12px #0003}
 }
+
+#bulk-tools{overflow-wrap:anywhere}
+#bulk-confirm {max-width:min(420px,92vw);overflow-wrap:anywhere}
+#bulk-confirm h2{font-size:19px}
+#bulk-confirm p{font-size:14px;line-height:1.55}
+.bulk-buttons{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+#bulk-accept{background:#87374d;color:#fff}
+#bulk-feedback{font-weight:500}
+#bulk-entire{text-decoration:underline;text-underline-offset:3px}
