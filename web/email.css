@@ -6,3 +6,9 @@
 .email-button.danger{border-color:#ad687947;color:#f2b5c2;background:#8e3a5012}.email-button.danger:hover{border-color:#c37c8e;background:#8e3a5028}.email-button.danger:disabled{opacity:.5;cursor:default}
 
 .email-list-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}.email-list-heading{gap:10px;flex-wrap:wrap}#email-empty-trash{color:#efb5c3}
+
+.email-reader .email-body{font-size:16px;line-height:1.62;white-space:pre-wrap;max-width:76ch;overflow-wrap:anywhere}
+.email-body a{color:#b8d9ff;text-decoration:underline;text-underline-offset:3px}
+.email-original{margin:20px 0;border-top:1px solid #ffffff18;padding-top:12px}
+.email-original summary{color:#c9acef;cursor:pointer;font-size:13px;padding:6px 0}
+.email-original .email-body{font-size:14px;margin-top:12px;color:#c9bad8}
