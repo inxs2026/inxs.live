@@ -7,6 +7,7 @@ const statsDate=v=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'short'
 function renderHandle(h){
  const el=document.getElementById('handle-body');
  if(h.error){el.innerHTML=freshnessBadge('unavailable')+' '+esc(h.error);return;}
+ const preview=h.currentYear===2026;
  const current=h.fullCurrent||h.current;
  const years=[[h.currentYear,current,h.fullThrough||h.through]];
  if(h.archive){
@@ -18,15 +19,25 @@ function renderHandle(h){
  const prior=years[1][1];
  const dailyChange=prior.average?100*(current.average/prior.average-1):null;
  el.innerHTML=`<h3>Season totals and average daily handle</h3>
- <div class="handle-metrics">${years.map(([year,row,date])=>`<div>
+ <div class="handle-metrics">
+ ${preview?`<div class="season-preview">
+   <span><b class="preview-tag">Preview</b> 2027 season</span>
+   <strong aria-label="Handle pending">—</strong>
+   <small>Average per race day · —<br>Race days · — &nbsp; Races · —</small>
+ </div>`:''}
+ ${years.map(([year,row,date])=>`<div>
    <span>${year} · through ${esc(statsDate(date))}</span>
    <strong>${statsMoney(row.handle)}</strong>
    <small>${statsMoney(row.average)} per race day<br>${row.days} race days · ${row.races} races</small>
  </div>`).join('')}
- ${years.length===2?`<div><span>Average daily handle change</span>
-   <strong class="${statsTone(dailyChange)}">${statsPct(dailyChange)}</strong>
-   <small>${h.currentYear} vs. ${h.previousYear}<br>All recorded race days in each season</small>
- </div>`:''}</div>
+ </div>
+ ${years.length===2?`<p class="stats-note">Average daily handle change · ${h.currentYear} vs. ${h.previousYear}
+ <strong class="${statsTone(dailyChange)}">${statsPct(dailyChange)}</strong> across all recorded race days.</p>`:''}
+ ${preview?`<section class="season-banner" aria-label="2027 handle preview">
+   <h3>2027 vs. 2026 · matched race days</h3>
+   <p class="stats-note">After the first verified 2027 card, the comparison will start with opening day in each season. Each new race day adds one day to both sides.</p>
+   <div class="preview-fields"><span>Handle change <b>—</b></span><span>Daily average change <b>—</b></span><span>Weekday averages <b>—</b></span></div>
+ </section>`:''}
  <h3>${h.currentYear} vs. ${h.previousYear} · matched race days</h3>
  ${comparison(h)}
  ${h.archive?`<details class="stats-note"><summary style="cursor:pointer;font-weight:600">View ${h.archive.currentYear} vs. ${h.archive.previousYear} · matched race days</summary>${comparison(h.archive)}</details>`:''}`;
@@ -49,7 +60,7 @@ function renderStandings(kind){
  const rows=data.rows.filter(r=>r.name.toLowerCase().includes(query)).slice().sort((a,b)=>(b[field]??-1)-(a[field]??-1)||b.wins-a.wins||a.name.localeCompare(b.name));
  const verified=data.coverageVerified===true&&data.sourceCoverageThrough;
  const freshness=data.refreshError?'older':verified?'cached':reportFreshness(data.snapshot?data.savedAt:data.coverageThrough);
- document.getElementById(kind+'-meta').innerHTML=`${freshnessBadge(freshness,verified?'Through '+statsDate(data.sourceCoverageThrough):data.snapshot&&freshness==='current'?'Latest snapshot':null)}<strong>${esc(data.dateRange)}</strong><span>${data.rows.length} source entries · ${data.snapshot?'Retrieved '+esc(formatted(data.savedAt)):'Saved report'}</span>${data.document?`<a href="${data.document}" target="_blank" rel="noopener noreferrer">${esc(data.documentLabel||'Original PDF')} ↗</a>`:''}<a href="${safeURL(data.sourceURL)}" target="_blank" rel="noopener noreferrer">Equibase source ↗</a>${data.refreshError?`<span class="stale">${esc(data.refreshError)}</span>`:''}`;
+ document.getElementById(kind+'-meta').innerHTML=`${Number(data.year||data.sourceCoverageThrough?.slice(0,4))===2026?'<span class="preview-tag">2027 preview · awaiting standings</span>':''}${freshnessBadge(freshness,verified?'Through '+statsDate(data.sourceCoverageThrough):data.snapshot&&freshness==='current'?'Latest snapshot':null)}<strong>${esc(data.dateRange)}</strong><span>${data.rows.length} source entries · ${data.snapshot?'Retrieved '+esc(formatted(data.savedAt)):'Saved report'}</span>${data.document?`<a href="${data.document}" target="_blank" rel="noopener noreferrer">${esc(data.documentLabel||'Original PDF')} ↗</a>`:''}<a href="${safeURL(data.sourceURL)}" target="_blank" rel="noopener noreferrer">Equibase source ↗</a>${data.refreshError?`<span class="stale">${esc(data.refreshError)}</span>`:''}`;
  const note=document.getElementById(kind+'-coverage-note');if(note)note.textContent=data.dailySnapshot?'Verified through '+statsDate(data.sourceCoverageThrough)+'. '+data.refreshSchedule+'. Win % = wins / starts. In the money % = wins, seconds and thirds / starts.':data.snapshot?'Last saved Equibase retrieval; exact race-day coverage is unverified. '+(data.refreshSchedule||'')+'. Win % = wins / starts. In the money % = wins, seconds and thirds / starts. Sorted by wins initially.':'Saved report coverage is shown above. Win % = wins / starts. In the money % = wins, seconds and thirds / starts. Sorted by wins initially.';
  const limit=document.getElementById(kind+'-limit').value;
  const display=limit==='all'?rows:rows.slice(0,Number(limit));
@@ -65,7 +76,13 @@ function renderOwners(data){
  const cutoff=verified?statsDate(data.sourceCoverageThrough):'coverage unverified';
  const count=v=>v==null?'—':v.toLocaleString('en-CA');
  const reference=data.actualCompletedThrough&&data.actualCompletedRaceCount!=null?` Official completed charts: ${count(data.actualCompletedRaceCount)} races through ${statsDate(data.actualCompletedThrough)}. This is separate from the owner snapshot's coverage.`:'';
- el.innerHTML=`<div class="standings-meta">${freshnessBadge(verified?'cached':'older',verified?'Through '+cutoff:'Coverage unverified')}<strong>${data.dailySnapshot?'Website snapshot':'Report generated'} · ${esc(statsDate(data.generated))}</strong>${data.document?`<a href="${data.document}" target="_blank" rel="noopener noreferrer">${esc(data.documentLabel||'Scheduled owners PDF')} ↗</a>`:''}</div><p class="stats-note">Distinct owner names in Equibase’s Woodbine standings, including partnerships and stables. ${data.partialYear} is a partial season${verified?' through '+esc(cutoff):' with an unverified cutoff'}; earlier years retain their recorded totals. Owner win totals are not assumed to equal races run.${data.sourceFetchedAt?' Source retrieved '+esc(formatted(data.sourceFetchedAt))+'.':''}${esc(reference)}</p>${data.refreshError?`<p class="stats-note stale">${esc(data.refreshError)}</p>`:''}<p class="stats-note">${esc(data.refreshSchedule||'')}</p>${(data.warnings||[]).map(w=>`<p class="stats-note stale">${esc(w)}</p>`).join('')}<div class="owner-years">${data.rows.map(r=>`<article class="owner-year ${r.year===data.partialYear?'owner-partial':''}"><div class="owner-heading"><h3>${r.year}</h3><strong>${count(r.owners)} <small>owners</small></strong>${r.year===data.partialYear?`<span class="owner-period">Partial · ${verified?'through '+esc(cutoff):'cutoff unverified'}</span>`:'<span class="owner-period">Full season</span>'}</div><meter min="0" max="${maximum}" value="${r.owners}" aria-label="${r.year}: ${r.owners} owners${r.year===data.partialYear?', partial season':''}"></meter><div class="owner-counts">${[[r.raceCountVerified?'Races run':'Owner wins',r.raceCountVerified?r.races:(r.ownerWinCount??r.races)],['Winners (1+)',r.winners],['2+ wins',r.twoPlus],['5+ wins',r.fivePlus],['10+ wins',r.tenPlus]].map(([label,value])=>`<div><span>${label}</span><strong>${count(value)}</strong></div>`).join('')}</div></article>`).join('')}</div><p class="stats-note">Source: ${esc(data.source)}. Win tiers count owners with at least that many wins. The partial season is highlighted separately.</p>`;
+ el.innerHTML=`<div class="standings-meta">${freshnessBadge(verified?'cached':'older',verified?'Through '+cutoff:'Coverage unverified')}<strong>${data.dailySnapshot?'Website snapshot':'Report generated'} · ${esc(statsDate(data.generated))}</strong>${data.document?`<a href="${data.document}" target="_blank" rel="noopener noreferrer">${esc(data.documentLabel||'Scheduled owners PDF')} ↗</a>`:''}</div><p class="stats-note">Distinct owner names in Equibase’s Woodbine standings, including partnerships and stables. ${data.partialYear} is a partial season${verified?' through '+esc(cutoff):' with an unverified cutoff'}; earlier years retain their recorded totals. Owner win totals are not assumed to equal races run.${data.sourceFetchedAt?' Source retrieved '+esc(formatted(data.sourceFetchedAt))+'.':''}${esc(reference)}</p>${data.refreshError?`<p class="stats-note stale">${esc(data.refreshError)}</p>`:''}<p class="stats-note">${esc(data.refreshSchedule||'')}</p>${(data.warnings||[]).map(w=>`<p class="stats-note stale">${esc(w)}</p>`).join('')}<div class="owner-years">
+ ${data.partialYear===2026?`<article class="owner-year season-preview">
+ <div class="owner-heading"><h3>2027</h3><strong>— <small>owners</small></strong><span class="preview-tag">Preview</span></div>
+ <p class="stats-note">Awaiting the first verified 2027 owner standings.</p>
+ <div class="owner-counts">${['Races run','Winners (1+)','2+ wins','5+ wins','10+ wins'].map(label=>`<div><span>${label}</span><strong>—</strong></div>`).join('')}</div>
+ </article>`:''}
+ ${[...data.rows].sort((a,b)=>b.year-a.year).map(r=>`<article class="owner-year ${r.year===data.partialYear?'owner-partial':''}"><div class="owner-heading"><h3>${r.year}</h3><strong>${count(r.owners)} <small>owners</small></strong>${r.year===data.partialYear?`<span class="owner-period">Partial · ${verified?'through '+esc(cutoff):'cutoff unverified'}</span>`:'<span class="owner-period">Full season</span>'}</div><meter min="0" max="${maximum}" value="${r.owners}" aria-label="${r.year}: ${r.owners} owners${r.year===data.partialYear?', partial season':''}"></meter><div class="owner-counts">${[[r.raceCountVerified?'Races run':'Owner wins',r.raceCountVerified?r.races:(r.ownerWinCount??r.races)],['Winners (1+)',r.winners],['2+ wins',r.twoPlus],['5+ wins',r.fivePlus],['10+ wins',r.tenPlus]].map(([label,value])=>`<div><span>${label}</span><strong>${count(value)}</strong></div>`).join('')}</div></article>`).join('')}</div><p class="stats-note">Source: ${esc(data.source)}. Win tiers count owners with at least that many wins. The partial season is highlighted separately.</p>`;
 }
 async function loadStats(){try{statsData=await getJSON('/api/woodbine-stats');renderHandle(statsData.handle);renderOwners(statsData.owners);renderStandings('jockey');renderStandings('trainer');document.getElementById('stats-status').textContent='Latest validated data loaded. Standings and owners are checked after completed race days; source coverage and refresh problems are shown in each section.';}catch{document.querySelectorAll('.stats-panel').forEach(markCached);document.getElementById('stats-status').textContent='Could not refresh saved statistics. Retrying automatically.';}}
 for(const kind of ['jockey','trainer']){document.getElementById(kind+'-search').addEventListener('input',()=>statsData&&renderStandings(kind));document.getElementById(kind+'-sort').addEventListener('change',()=>statsData&&renderStandings(kind));document.getElementById(kind+'-limit').addEventListener('change',()=>statsData&&renderStandings(kind));}

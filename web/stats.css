@@ -74,3 +74,17 @@
  .standing-values>div:last-child strong { font-size:18px; }
 }
 .handle-dollar-change{font-size:20px;font-weight:600;line-height:1.4;margin:6px 0 10px;font-variant-numeric:tabular-nums}
+
+/* Keep preseason values distinct from recorded race data. */
+.handle-metrics>.season-preview,.owner-year.season-preview,.season-banner {
+  border:1px dashed #8065a6; background:#b495ff08; border-radius:10px;
+}
+.preview-tag,.handle-metrics .preview-tag,.standings-meta .preview-tag {
+  display:inline-block; color:#dfcbff; background:#b495ff1a;
+  padding:3px 9px; border-radius:6px; font-size:11px; font-weight:600;
+}
+.handle-metrics .preview-tag { margin-right:6px; }
+.season-banner { margin:18px 0 26px; padding:18px 20px; }
+.season-banner h3 { margin:0; }
+.preview-fields { display:flex; flex-wrap:wrap; gap:8px 28px; color:#ccbcdf; font-size:12px; }
+.preview-fields b { margin-left:6px; }
