@@ -30,8 +30,28 @@ function renderClaimLeaders(claims){
   $(id).innerHTML=rows.length?rows.map((row,index)=>`<li><span class="claims-rank">${index+1}</span><span>${esc(row.label)}</span><strong aria-label="${row.count} claims">${row.count}</strong></li>`).join(''):'<li class="claims-leaders-empty">No claims recorded.</li>';
  }
 }
-function renderClaims(data){
+let referenceSelected=false;
+function selectClaimsSeason(year){
+ if(!claimsSnapshot)return;
+ if(year!==claimsSnapshot.year && !(year===2026 && claimsSnapshot.reference2026))return;
+ referenceSelected=year!==claimsSnapshot.year;
+ renderClaims(claimsSnapshot);
+}
+function renderClaims(report){
+ const reference=report.year===2027 && report.reference2026?.year===2026 && report.reference2026.complete===true
+   ? report.reference2026 : null;
+ const archived=Boolean(referenceSelected && reference);
+ const data=archived?reference:report;
  if(data.complete!==true||data.track!=='Woodbine'||!Array.isArray(data.claims)||!data.daily)throw new Error('Unverified claims report');
+ for(const year of [2026,2027]){
+  const button=$('claim-season-'+year);
+  const season=report.year===year?report:year===2026?reference:null;
+  button.disabled=!season;
+  button.setAttribute?.('aria-pressed',String(data.year===year));
+  $('claim-summary-'+year).textContent=season
+   ? (season===reference?'Reference · ':'')+season.total_claims+' claims · '+claimsMoney(season.total_claim_value_cad)+' · through '+claimsDate(season.coverage_through)
+   : year===2027?'Preview · Awaiting verified results':'Reference unavailable';
+ }
  const daily=data.daily;
  $('claims-daily-title').textContent='Latest Completed Card - '+claimsDate(daily.date);
  $('claims-daily-meta').textContent=daily.races_checked.length+' races checked. All amounts in Canadian dollars.';
@@ -49,7 +69,13 @@ function renderClaims(data){
  const stale=Boolean(data.refresh?.stale);
  $('claims-status').textContent=(stale?(data.refresh?.error||'The update check is overdue; showing the last complete report.')+' ':'')+'Results through '+claimsDate(data.coverage_through)+'. Last checked '+formatted(checked)+'. Updates hourly Thursday-Sunday, 3 pm through midnight (Toronto).';
  $('claims-status').classList.toggle('claims-warning',stale);
- claimsSnapshot=data;
+ if(archived){
+  $('claims-daily-title').textContent='Last recorded card · '+claimsDate(daily.date);
+  if(!daily.claims.length)$('claims-daily').innerHTML='<p class="claims-empty">No claims on this card.</p>';
+  $('claims-status').textContent='2026 reference through '+claimsDate(data.coverage_through)+'. Select 2027 for current results.';
+  $('claims-status').classList.toggle('claims-warning',false);
+ }
+ claimsSnapshot=report;
 }
 async function loadClaims(){
  if(claimsLoading)return;claimsLoading=true;$('claims-refresh').classList.add('busy');
@@ -57,5 +83,6 @@ async function loadClaims(){
  catch(error){$('claims-status').textContent=claimsSnapshot?'The connection is unavailable; showing the last loaded report. Retrying automatically.':'Claims could not be loaded. Retrying automatically.';$('claims-status').classList.add('claims-warning');}
  finally{claimsLoading=false;$('claims-refresh').classList.remove('busy');}
 }
+for(const year of [2026,2027])$('claim-season-'+year).addEventListener('click',()=>selectClaimsSeason(year));
 $('claims-refresh').addEventListener('click',loadClaims);
 loadClaims();setInterval(loadClaims,60000);
