@@ -12,9 +12,26 @@ function workflowCard(w){
  const proof=w.report.state==='unknown'&&!delivery?'Report & delivery not independently tracked':`<span><strong>Report</strong> · ${report}</span><span class="${delivery?'confirmed':''}"><strong>Delivery</strong> · ${esc(w.delivery.label)}${delivery&&w.delivery.date?' · '+esc(opsTime(w.delivery.date)):''}</span>`;
  return `<article class="workflow-card"><div class="workflow-time">${esc(time)}<small>${esc(additional)}</small></div><div class="workflow-main"><h3>${esc(w.name)}</h3><p class="workflow-meta">${esc(w.platform==='Both'?'Hermes & OpenClaw':w.platform)} · ${w.jobs.length} schedule${w.jobs.length===1?'':'s'}${w.lastRun?' · '+esc(formatted(w.lastRun)):''}</p><div class="workflow-evidence">${proof}</div><details class="workflow-steps"><summary>${w.jobs.length>1?'Schedules & steps':'Schedule details'}</summary>${w.jobs.map(j=>`<div class="workflow-step"><strong>${esc(j.name)}</strong><span>${esc(j.source)} · ${esc(j.result==='unknown'?'History unavailable':j.result)}${j.lastRun?' · '+esc(formatted(j.lastRun)):''}</span></div>`).join('')}</details></div>${badge(w.state,labels[w.state]||'Activity recorded')}</article>`;
 }
+function renderMeet(m){
+ if(!$('meet-overview'))return;
+ if(!m){
+   $('meet-stage').textContent='Season check unavailable';
+   for(const id of ['meet-racing','meet-stats','meet-claims'])$(id).textContent='Open for details';
+   return;
+ }
+ const handle=m.handle, claims=m.claims;
+ const hasStats=handle?.year===2027, hasClaims=claims?.startsWith('2027-');
+ const status=!m.confirmed?'Preview · Awaiting your confirmation':!m.opening?'Awaiting approved dates':
+   hasStats&&hasClaims?'2027 results available':hasStats||hasClaims?'First results arriving':'Awaiting verified opening results';
+ $('meet-stage').textContent=status;
+ $('meet-racing').textContent=m.opening?'Opening day · '+opsDate(m.opening):'2027 calendar pending';
+ const timerNote=key=>m.timers?.[key]==='active'?'':m.timers?.[key]==='inactive'?' · Timer inactive':' · Timer status unknown';
+ $('meet-stats').textContent=(handle?'Handle through '+opsDate(handle.through):'Handle unavailable')+timerNote('woodbine-web-stats-refresh.timer');
+ $('meet-claims').textContent=(claims?'Claims through '+opsDate(claims):'Coverage unavailable')+timerNote('woodbine-claims-update.timer');
+}
 async function loadTimeline(){
  if(!$('timeline-items'))return;
- try{const data=await getJSON('/api/timeline');const upkeep=w=>/heartbeat|patch|cleanup|maintenance|memory dreaming|watchdog|skill-collection/i.test(w.name+' '+w.id+' '+w.jobs.map(j=>j.id).join(' '));const primary=data.workflows.filter(w=>!upkeep(w)),background=data.workflows.filter(upkeep);const upcoming=primary.filter(w=>w.nextToday||w.state==='attention'),earlier=primary.filter(w=>!w.nextToday&&w.state!=='attention');
+ try{const data=await getJSON('/api/timeline');renderMeet(data.woodbine);const upkeep=w=>/heartbeat|patch|cleanup|maintenance|memory dreaming|watchdog|skill-collection/i.test(w.name+' '+w.id+' '+w.jobs.map(j=>j.id).join(' '));const primary=data.workflows.filter(w=>!upkeep(w)),background=data.workflows.filter(upkeep);const upcoming=primary.filter(w=>w.nextToday||w.state==='attention'),earlier=primary.filter(w=>!w.nextToday&&w.state!=='attention');
  $('timeline-summary').textContent=`${primary.length} workflows for ${opsDate(data.date)} · Toronto time`;
  const next=primary.filter(w=>w.nextToday).sort((a,b)=>Date.parse(a.nextToday)-Date.parse(b.nextToday))[0];
  $('summary-next').textContent=next?next.name:'No more timed workflows today';$('summary-next-note').textContent=next?opsTime(next.nextToday)+' · '+next.platform:'Later schedules remain in All schedules';
@@ -22,7 +39,7 @@ async function loadTimeline(){
  $('earlier-items').innerHTML=earlier.map(workflowCard).join('');$('earlier-summary').textContent=`Earlier today · ${earlier.length} workflows`;$('earlier-work').hidden=!earlier.length;
  $('background-items').innerHTML=background.map(workflowCard).join('');$('background-summary').textContent=`Background upkeep · ${background.length} workflows`;document.querySelector('.background-work').hidden=!background.length;
  $('timeline-checked').textContent=`Checked ${formatted(data.checkedAt)}. A successful step does not confirm report delivery.${data.errors.length?' Some schedule sources are unavailable.':''}`;
- }catch{$('timeline-summary').textContent='Timeline unavailable. Use All schedules to inspect the current inventory.';$('summary-next').textContent='Schedule check unavailable';$('summary-next-note').textContent='Use All schedules to review the inventory';}
+ }catch{renderMeet(null);$('timeline-summary').textContent='Timeline unavailable. Use All schedules to inspect the current inventory.';$('summary-next').textContent='Schedule check unavailable';$('summary-next-note').textContent='Use All schedules to review the inventory';}
 }
 function switchOverview(view){
  const chosen=['today','schedules','health'].includes(view)?view:'today';
@@ -30,6 +47,7 @@ function switchOverview(view){
  document.body.classList.toggle('today-view',today);
  document.body.classList.toggle('health-view',health);
  $('timeline-panel').hidden=!today;
+ if($('meet-overview'))$('meet-overview').hidden=!today;
  $('schedules-panel').hidden=chosen!=='schedules';
  $('health-backups').hidden=!health;
  for(const id of ['workflow-summary','automation-metrics','connection']){const el=$(id);if(el)el.hidden=health;}
@@ -54,6 +72,10 @@ window.addEventListener('dashboard:attention',({detail:d})=>{
  const r=d.racing, offDay=r?.schedule?.scheduled===false&&!r.races.length, available=r?.sources?.filter(s=>s.available).length||0;
  $('summary-racing').textContent=!r?'Racing check unavailable':offDay?'No racing scheduled today':r.races.length?`${r.races.length} races · ${available}/2 agents ready`:'No saved card for today';
  $('summary-racing-note').textContent=!r?'Check Woodbine Racing for details':offDay?(r.schedule.nextRaceDate?'Next race day · '+opsDate(r.schedule.nextRaceDate):'No further dates in the approved calendar'):r.races.length?`${r.scratches.snapshot||r.scratches.error?'Scratch feed not confirmed':r.scratches.items.length+' reported scratches'} · ${r.refreshing?'Checking updates':'Checked '+opsTime(r.scratches.checkedAt)}`:'This does not confirm a non-racing day';
+ if(r?.date?.startsWith('2027-')&&!r.races.length&&r.schedule?.scheduled==null){
+  $('summary-racing').textContent='2027 schedule unconfirmed';
+  $('summary-racing-note').textContent='No saved card for this date';
+ }
  $('summary-attention').textContent=d.notices.length?d.notices.length+' notice'+(d.notices.length===1?'':'s'):d.acknowledged?.length?d.acknowledged.length+' acknowledged':'No issues found';
  $('summary-attention-note').textContent=d.notices.length?'Tap for job failures, missing reports and feed checks':d.acknowledged?.length?'Awaiting next run · New failures will alert again':'Within the checks currently available';
 });
