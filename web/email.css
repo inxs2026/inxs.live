@@ -12,3 +12,22 @@
 .email-original{margin:20px 0;border-top:1px solid #ffffff18;padding-top:12px}
 .email-original summary{color:#c9acef;cursor:pointer;font-size:13px;padding:6px 0}
 .email-original .email-body{font-size:14px;margin-top:12px;color:#c9bad8}
+
+#bulk-tools{background:#1d1827;border-block:1px solid #ffffff14;padding:8px 14px}
+.bulk-toolbar,.bulk-select,#bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bulk-toolbar{justify-content:space-between;color:#cebce0;font-size:13px}
+.bulk-select,.bulk-check{cursor:pointer;min-height:40px}
+.email-workspace input[type=checkbox]{width:18px;height:18px;flex:none;padding:0;accent-color:#c7a1ff;cursor:pointer;margin:0}
+#bulk-actions{padding:6px 0 10px}
+#bulk-choice{flex:1 1 150px;max-width:100%}
+#bulk-feedback{font-size:12px;line-height:1.5;color:#ddc8f7;margin:4px 0 8px}
+.bulk-row{display:grid;grid-template-columns:44px minmax(0,1fr);border-top:1px solid #ffffff0c}
+.bulk-check{display:flex;justify-content:center;align-items:center}
+.bulk-row .email-message-row{border-top:none;padding-left:4px}
+.bulk-row:has(input:checked){background:#b495ff1c;box-shadow:inset 3px 0 #b99cec}
+.bulk-row:focus-within{outline:1px solid #c5a5ff;outline-offset:-2px}
+
+@supports (overflow:clip){
+ .email-workspace{overflow:clip}
+ #bulk-tools:has(#bulk-actions:not([hidden])){position:sticky;top:0;z-index:2;box-shadow:0 5px 12px #0003}
+}

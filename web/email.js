@@ -37,11 +37,122 @@
   }catch(error){status(error.message,true);}
  }
  function updateGmailLink(){ $('email-gmail').href='https://mail.google.com/mail/u/?authuser='+encodeURIComponent(account); }
- function clearReader(){selected=null;++reading;$('email-message').innerHTML='<div class="email-empty"><h2>Your conversations</h2><p>Select a message to read it.</p></div>';}
- async function load(successMessage=''){$('email-empty-trash').hidden=folder!=='TRASH';const seq=++generation;const requested=account;clearReader();$('email-messages').innerHTML='<div class="email-empty">Loading messages…</div>';$('email-next').hidden=true;$('email-previous').hidden=true;status('Checking '+account+'…');
-  try{const result=await api('messages',undefined,{account,folder,q:search,page});if(seq!==generation||requested!==account)return;items=result.messages;next=result.nextPage;renderList();$('email-next').hidden=!next;$('email-previous').hidden=!pages.length;status(successMessage || account+' · '+(items.length?'Latest messages loaded.':'No messages in this view.'));}catch(error){if(seq!==generation)return;$('email-messages').innerHTML='<div class="email-empty">Messages could not be loaded. Use Refresh to try again.</div>';status(error.message,true);}
+ const marked=new Set();
+ let processing=false, labelAccount='', labels=[], labelsFailed=false;
+ function feedback(text){
+  $('bulk-feedback').textContent=text;
+  $('bulk-feedback').hidden=!text;
  }
- function renderList(){ $('email-folder-title').textContent=names[folder];document.querySelectorAll('[data-mail-folder]').forEach(b=>b.classList.toggle('selected',b.dataset.mailFolder===folder));$('email-messages').innerHTML=items.length?items.map(m=>'<button class="email-message-row'+(m.unread?' unread':'')+(selected?.id===m.id?' selected':'')+'" type="button" data-message="'+esc(m.id)+'"><span class="email-row-top"><span class="email-row-sender">'+(m.unread?'<span class="email-unread-dot" aria-label="Unread"></span>':'')+esc(folder==='SENT'?m.to:m.from)+'</span><span class="email-row-date">'+esc(date(m.date))+'</span></span><span class="email-row-subject">'+(m.starred?'★ ':'')+esc(m.subject)+'</span><span class="email-row-snippet">'+esc(m.snippet)+'</span></button>').join(''):'<div class="email-empty">'+(search?'No messages match your search.':(next?'No visible messages on this page.':'This folder is empty.'))+'</div>'; }
+ function syncSelection(){
+  const count=marked.size;
+  $('bulk-tools').hidden=folder==='DRAFT'||!items.length;
+  $('bulk-count').textContent=count+' selected';
+  $('bulk-all').checked=count>0&&count===items.length;
+  $('bulk-all').indeterminate=count>0&&count<items.length;
+  $('bulk-clear').hidden=!count;
+  $('bulk-actions').hidden=!count;
+  $('bulk-trash').hidden=folder==='TRASH';
+  $('bulk-apply').disabled=processing||!$('bulk-choice').value;
+  $('email-empty-trash').hidden=folder!=='TRASH'||count>0;
+  for(const box of $('email-messages').querySelectorAll('[data-check-id]'))box.checked=marked.has(box.dataset.checkId);
+ }
+ function choices(){
+  const el=$('bulk-choice'), prior=el.value;
+  const actions=[['','Choose action…']];
+  if(folder==='TRASH')actions.push(['restore','Restore to Inbox']);
+  else{
+   if(folder==='INBOX')actions.push(['archive','Archive']);
+   else actions.push(['file:INBOX','Add to Inbox']);
+   actions.push(['read','Mark as read'],['unread','Mark as unread'],['star','Star'],['unstar','Remove star']);
+  }
+  el.innerHTML=actions.map(([id,title])=>'<option value="'+id+'">'+title+'</option>').join('');
+  if(!['TRASH','DRAFT'].includes(folder)&&labels.length){
+   el.innerHTML+='<optgroup label="'+(folder==='INBOX'?'Move to label':'Add Gmail label')+'">'+labels.map(l=>'<option value="file:'+esc(l.id)+'">'+esc(l.name)+'</option>').join('')+'</optgroup>';
+  }
+  if(folder==='TRASH')el.value='restore';
+  else if(prior&&[...el.options].some(o=>o.value===prior))el.value=prior;
+  syncSelection();
+ }
+ async function loadLabels(){
+  if(['TRASH','DRAFT'].includes(folder)||labelAccount===account)return;
+  const requested=account,seq=generation;
+  try{
+   const result=await api('labels',undefined,{account:requested});
+   if(requested!==account||seq!==generation)return;
+   labels=result.labels||[];labelAccount=requested;labelsFailed=false;choices();
+  }catch{
+   if(requested===account&&seq===generation){labelsFailed=true;if(marked.size)feedback('Gmail labels unavailable. Refresh to retry.');}
+  }
+ }
+ function rowMarkup(m,button){
+  if(folder==='DRAFT')return button;
+  return '<div class="bulk-row"><label class="bulk-check"><input type="checkbox" data-check-id="'+esc(m.id)+'" aria-label="Select '+esc(m.subject||'message')+'"'+(marked.has(m.id)?' checked':'')+'></label>'+button+'</div>';
+ }
+ function resetSelection(){
+  items=[];marked.clear();feedback('');$('bulk-choice').innerHTML='';
+  if(labelAccount!==account){labels=[];labelsFailed=false;labelAccount='';}
+  syncSelection();
+ }
+ function changed(){
+  feedback(labelsFailed?'Gmail labels unavailable. Refresh to retry.':'');syncSelection();
+ }
+ $('email-messages').onchange=e=>{
+  const id=e.target.dataset.checkId;
+  if(!id||processing||!items.some(m=>m.id===id))return;
+  if(e.target.checked)marked.add(id);else marked.delete(id);
+  changed();
+ };
+ $('bulk-all').onchange=e=>{marked.clear();if(e.target.checked)items.forEach(m=>marked.add(m.id));changed();};
+ $('bulk-clear').onclick=()=>{marked.clear();changed();};
+ $('bulk-choice').onchange=syncSelection;
+ function lockSelection(lock){
+  processing=lock;
+  for(const el of document.querySelectorAll('.email-workspace button,.email-workspace input,.email-workspace select,#email-compose,#email-add')){
+   if(lock){if(!el.disabled){el.disabled=true;el.dataset.bulkLock='1';}}
+   else if(el.dataset.bulkLock){delete el.dataset.bulkLock;el.disabled=false;}
+  }
+  syncSelection();
+ }
+ async function applySelection(choice){
+  const ids=items.filter(m=>marked.has(m.id)).map(m=>m.id);
+  if(processing||!ids.length||!choice||folder==='DRAFT'||emptyingTrash)return;
+  if((folder==='TRASH')!==(choice==='restore'))return;
+  const current=account,source=folder,seq=generation;
+  const [action,label]=choice.split(':');
+  const quantity=ids.length+' message'+(ids.length===1?'':'s');
+  if(action==='trash'&&!window.confirm('Move '+quantity+' from '+names[source]+' to Trash in '+current+'?'))return;
+  if(seq!==generation||current!==account)return;
+  const failed=[];let done=0;
+  const payload={account:current,action};
+  if(action==='file'){payload.label=label;payload.moveFromInbox=source==='INBOX';}
+  ++reading;
+  lockSelection(true);
+  try{
+   for(const id of ids){
+    feedback('Processing '+(++done)+' of '+ids.length+'…');
+    try{await api('modify',{...payload,id});}catch{failed.push(id);}
+   }
+   if(current!==account||source!==folder||seq!==generation)return;
+   const phrases={trash:'Moved to Trash',restore:'Restored to Inbox',archive:'Archived',read:'Marked as read',unread:'Marked as unread',star:'Starred',unstar:'Star removed',file:label==='INBOX'?'Added to Inbox':source==='INBOX'?'Moved to label':'Label applied'};
+   const msg=phrases[action]+' · '+(ids.length-failed.length)+' of '+ids.length+
+    (failed.length?' · '+failed.length+' unconfirmed. Check before retrying.':action==='file'&&source==='SENT'?' · Still listed in Sent.':'');
+   if(action==='trash'||action==='archive'||action==='restore'||(action==='file'&&source==='INBOX')||(action==='unstar'&&source==='STARRED')){
+    if(!failed.length&&ids.length===items.length&&pages.length)page=pages.pop()||'';
+   }
+   await load(msg);
+   if(current!==account||seq+1!==generation)return;
+   for(const id of failed)if(items.some(m=>m.id===id))marked.add(id);
+   if(items.length)feedback(msg);
+   if(failed.length)status(msg,true);
+  }finally{lockSelection(false);}
+ }
+ $('bulk-trash').onclick=()=>applySelection('trash');
+ $('bulk-apply').onclick=()=>applySelection($('bulk-choice').value);
+ function clearReader(){selected=null;++reading;$('email-message').innerHTML='<div class="email-empty"><h2>Your conversations</h2><p>Select a message to read it.</p></div>';}
+ async function load(successMessage=''){resetSelection();$('email-empty-trash').hidden=folder!=='TRASH';const seq=++generation;const requested=account;clearReader();$('email-messages').innerHTML='<div class="email-empty">Loading messages…</div>';$('email-next').hidden=true;$('email-previous').hidden=true;status('Checking '+account+'…');
+  try{const result=await api('messages',undefined,{account,folder,q:search,page});if(seq!==generation||requested!==account)return;items=result.messages;next=result.nextPage;renderList();choices();loadLabels();$('email-next').hidden=!next;$('email-previous').hidden=!pages.length;status(successMessage || account+' · '+(items.length?'Latest messages loaded.':'No messages in this view.'));}catch(error){if(seq!==generation)return;$('email-messages').innerHTML='<div class="email-empty">Messages could not be loaded. Use Refresh to try again.</div>';status(error.message,true);}
+ }
+ function renderList(){ $('email-folder-title').textContent=names[folder];document.querySelectorAll('[data-mail-folder]').forEach(b=>b.classList.toggle('selected',b.dataset.mailFolder===folder));$('email-messages').innerHTML=items.length?items.map(m=>rowMarkup(m,'<button class="email-message-row'+(m.unread?' unread':'')+(selected?.id===m.id?' selected':'')+'" type="button" data-message="'+esc(m.id)+'"><span class="email-row-top"><span class="email-row-sender">'+(m.unread?'<span class="email-unread-dot" aria-label="Unread"></span>':'')+esc(folder==='SENT'?m.to:m.from)+'</span><span class="email-row-date">'+esc(date(m.date))+'</span></span><span class="email-row-subject">'+(m.starred?'★ ':'')+esc(m.subject)+'</span><span class="email-row-snippet">'+esc(m.snippet)+'</span></button>')).join(''):'<div class="email-empty">'+(search?'No messages match your search.':(next?'No visible messages on this page.':'This folder is empty.'))+'</div>'; }
  async function openMessage(id){const seq=++reading, current=account;selected=null;$('email-message').innerHTML='<div class="email-empty">Opening message…</div>';try{const message=await api('message',undefined,{account:current,id});if(seq!==reading||current!==account)return;selected=message;renderList();renderMessage();if(message.unread){await api('modify',{account:current,id,action:'read'});if(seq!==reading||current!==account)return;message.unread=false;const row=items.find(x=>x.id===id);if(row)row.unread=false;renderList();}}catch(error){if(seq!==reading)return;status(error.message,true);$('email-message').innerHTML='<div class="email-empty">This message could not be opened.</div>';}}
  function readableBody(message){
   const input=String(message.body||'');
@@ -74,7 +185,7 @@
  document.querySelectorAll('[data-mail-folder]').forEach(b=>b.onclick=()=>{folder=b.dataset.mailFolder;page='';pages=[];load();});
  let emptyingTrash=false;
  $('email-empty-trash').onclick=async()=>{
-  if(emptyingTrash)return;
+  if(emptyingTrash||processing||marked.size)return;
   const current=account;emptyingTrash=true;$('email-empty-trash').disabled=true;
   status('Emptying Trash…');
   try{
@@ -91,8 +202,8 @@
  };
  $('email-refresh').onclick=()=>load();$('email-search-form').onsubmit=e=>{e.preventDefault();search=$('email-search').value.trim();page='';pages=[];load();};
  $('email-next').onclick=()=>{pages.push(page);page=next;load();};$('email-previous').onclick=()=>{page=pages.pop()||'';load();};
- $('email-messages').onclick=e=>{const b=e.target.closest('[data-message]');if(b)openMessage(b.dataset.message);};
- $('email-message').onclick=async e=>{const action=e.target.closest('[data-mail-action]'), attachment=e.target.closest('[data-attachment]');if(!selected)return;const current=account,m=selected;
+ $('email-messages').onclick=e=>{const b=e.target.closest('[data-message]');if(b&&!processing)openMessage(b.dataset.message);};
+ $('email-message').onclick=async e=>{const action=e.target.closest('[data-mail-action]'), attachment=e.target.closest('[data-attachment]');if(!selected||processing)return;const current=account,m=selected;
   try{if(attachment){attachment.disabled=true;const result=await api('attachment',undefined,{account:current,id:m.id,attachment:attachment.dataset.attachment});const bytes=Uint8Array.from(atob(result.data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);attachment.disabled=false;return;}
    if(!action)return;const value=action.dataset.mailAction;if(value==='reply'){compose(m);return;}action.disabled=true;await api('modify',{account:current,id:m.id,action:value});if(current!==account||selected?.id!==m.id)return;if(value==='trash'){await load('Moved to Trash. Open Trash to restore it.');return;}if(value==='restore'){await load('Restored to Inbox.');return;}if(value==='archive'){load();return;}m.starred=value==='star';const row=items.find(x=>x.id===m.id);if(row)row.starred=m.starred;renderList();renderMessage();
   }catch(error){status(error.message,true);if(action)action.disabled=false;if(attachment)attachment.disabled=false;}
